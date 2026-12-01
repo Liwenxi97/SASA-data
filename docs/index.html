@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SASA — Structure-Aware Syntactic Accuracy</title>
+<style>
+  :root {
+    --navy: #28628A;
+    --navy-dark: #1c4663;
+    --amber: #D19A45;
+    --plum: #76516C;
+    --olive: #82905A;
+    --bg: #f6f8fa;
+    --surface: #ffffff;
+    --border: #dde3ea;
+    --text: #1f2937;
+    --muted: #5b6675;
+    --ok-bg: #edf5ef;
+    --ok-fg: #26603b;
+    --warn-bg: #fdf6e9;
+    --warn-fg: #8c5d12;
+    --miss-bg: #fbeeee;
+    --miss-fg: #992b2b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+  }
+  header {
+    background: linear-gradient(135deg, var(--navy-dark), var(--navy));
+    color: #fff;
+    padding: 28px 24px 24px;
+    border-bottom: 4px solid var(--amber);
+  }
+  .container { max-width: 1120px; margin: 0 auto; }
+  header h1 { margin: 0 0 6px; font-size: 1.65rem; font-weight: 700; letter-spacing: -0.01em; }
+  header p { margin: 0; color: rgba(255,255,255,0.88); font-size: 0.96rem; max-width: 840px; }
+  main { padding: 24px; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  }
+  .tabs { display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 18px; padding-bottom: 10px; flex-wrap: wrap; }
+  .tab-btn {
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    color: var(--muted);
+    padding: 7px 15px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.9rem;
+  }
+  .tab-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 780px) { .grid-2 { grid-template-columns: 1fr; } }
+  label { display: block; font-weight: 600; font-size: 0.88rem; margin-bottom: 6px; color: #334155; }
+  textarea, select, input[type="number"], input[type="file"] {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 12px;
+    font-size: 0.95rem;
+    font-family: inherit;
+    background: #fff;
+  }
+  textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.83rem; }
+  .controls-bar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px;
+    padding-top: 14px; border-top: 1px solid #eef2f6;
+  }
+  .controls-bar > div { min-width: 130px; }
+  .btn-primary {
+    background: var(--navy);
+    color: #fff;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.95rem;
+    cursor: pointer;
+  }
+  .btn-primary:hover { background: var(--navy-dark); }
+  .btn-primary:disabled { opacity: 0.6; cursor: wait; }
+  .btn-secondary {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid var(--border);
+    padding: 9px 14px;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .metric-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    background: #fbfcfd;
+  }
+  .metric-box.primary {
+    border-left: 5px solid var(--navy);
+    background: #f2f7fb;
+  }
+  .metric-label { font-size: 0.79rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); font-weight: 600; }
+  .metric-val { font-size: 1.65rem; font-weight: 700; color: var(--text); margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .metric-box.primary .metric-val { color: var(--navy); font-size: 1.9rem; }
+  .gauge { height: 7px; background: #e2e8f0; border-radius: 4px; overflow: hidden; margin-top: 8px; }
+  .gauge > span { display: block; height: 100%; background: var(--navy); transition: width 0.25s ease; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #edf1f5; vertical-align: top; }
+  th { background: #f8fafc; color: #475569; font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; }
+  .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .badge-miss { background: var(--miss-bg); color: var(--miss-fg); }
+  .code-pill { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 0.82rem; }
+  .status-msg { margin-top: 10px; font-size: 0.88rem; color: var(--muted); }
+  .status-msg.err { color: var(--miss-fg); font-weight: 600; }
+  details summary { cursor: pointer; font-weight: 600; color: var(--navy); font-size: 0.9rem; margin-top: 10px; }
+  footer { text-align: center; padding: 20px; font-size: 0.84rem; color: var(--muted); }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="container">
+    <h1>SASA: Structure-Aware Syntactic Accuracy</h1>
+    <p>Automated hypergraph-based measurement of structural syntactic correspondence between learner sentences and target-language counterparts within Universal Dependencies.</p>
+  </div>
+</header>
+
+<main class="container">
+  <div class="card">
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('raw', this)">1. Raw Sentence Pair</button>
+      <button class="tab-btn" onclick="switchTab('conllu', this)">2. Pre-annotated CoNLL-U</button>
+      <button class="tab-btn" onclick="switchTab('batch', this)">3. Batch CSV Scoring</button>
+    </div>
+
+    <!-- TAB 1: RAW SENTENCE PAIR -->
+    <div id="tab-raw">
+      <div style="margin-bottom: 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <label style="margin:0;">Load Illustrative Example:</label>
+        <select id="preset-select" style="max-width: 460px;" onchange="loadPreset()">
+          <option value="0">Paper Example — Extra preposition &amp; argument shift ("She askes to him a question.")</option>
+          <option value="1">Case A — Missing copular predicates / structural collapse (SASA ≈ 0.14)</option>
+          <option value="2">Case B — Romance post-nominal modifier reorder (SASA ≈ 0.98)</option>
+          <option value="3">Case C — Subordinate subject–verb inversion (SASA ≈ 0.98)</option>
+        </select>
+      </div>
+      <div class="grid-2">
+        <div>
+          <label for="raw-learner">Learner Sentence</label>
+          <textarea id="raw-learner" rows="3">She askes to him a question.</textarea>
+        </div>
+        <div>
+          <label for="raw-target">Target Counterpart (Corrected Sentence)</label>
+          <textarea id="raw-target" rows="3">She asks him a question.</textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: CONLLU -->
+    <div id="tab-conllu" class="hidden">
+      <div class="grid-2">
+        <div>
+          <label for="conllu-learner">Learner CoNLL-U</label>
+          <textarea id="conllu-learner" class="mono" rows="8">1	She	she	PRON	PRP	_	2	nsubj	_	_
+2	askes	ask	VERB	VBZ	_	0	root	_	_
+3	to	to	ADP	IN	_	4	case	_	_
+4	him	he	PRON	PRP	_	2	obl	_	_
+5	a	a	DET	DT	_	6	det	_	_
+6	question	question	NOUN	NN	_	2	obj	_	_</textarea>
+        </div>
+        <div>
+          <label for="conllu-target">Target CoNLL-U</label>
+          <textarea id="conllu-target" class="mono" rows="8">1	She	she	PRON	PRP	_	2	nsubj	_	_
+2	asks	ask	VERB	VBZ	_	0	root	_	_
+3	him	he	PRON	PRP	_	2	iobj	_	_
+4	a	a	DET	DT	_	5	det	_	_
+5	question	question	NOUN	NN	_	2	obj	_	_</textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: BATCH CSV -->
+    <div id="tab-batch" class="hidden">
+      <p style="margin-top:0; font-size:0.9rem; color:var(--muted);">
+        Paste CSV rows with <code>learner,target</code> headers (or upload a UTF-8 CSV file) to compute SASA, alignment rate, and label match rate for every row.
+      </p>
+      <div style="margin-bottom:10px;">
+        <input type="file" id="csv-file" accept=".csv,.tsv,.txt" onchange="loadCsvFile(event)" />
+      </div>
+      <textarea id="batch-csv" class="mono" rows="6">learner,target
+"She askes to him a question.","She asks him a question."
+"Sometimes there advantages but there some disadvantages too.","Sometimes there are advantages but there are some disadvantages too."
+"That's a small square where there is a fountain very big.","That's a small square where there is a very big fountain."</textarea>
+    </div>
+
+    <!-- SHARED PARAMETERS & ACTION BAR -->
+    <details>
+      <summary>Hyperparameters &amp; Parser Options (Default: θ = 2.5, δ = 1.5, β = 0.2, window = ±3)</summary>
+      <div class="controls-bar">
+        <div>
+          <label for="opt-lang">Language (UD)</label>
+          <select id="opt-lang">
+            <option value="en" selected>English (en)</option>
+            <option value="de">German (de)</option>
+            <option value="fr">French (fr)</option>
+            <option value="es">Spanish (es)</option>
+            <option value="it">Italian (it)</option>
+            <option value="pt">Portuguese (pt)</option>
+            <option value="ru">Russian (ru)</option>
+            <option value="zh">Chinese (zh)</option>
+            <option value="ja">Japanese (ja)</option>
+            <option value="ko">Korean (ko)</option>
+            <option value="tr">Turkish (tr)</option>
+          </select>
+        </div>
+        <div>
+          <label for="opt-theta">Label reward θ</label>
+          <input type="number" id="opt-theta" value="2.5" step="0.1" min="1.0" />
+        </div>
+        <div>
+          <label for="opt-delta">Order reward δ</label>
+          <input type="number" id="opt-delta" value="1.5" step="0.1" min="1.0" />
+        </div>
+        <div>
+          <label for="opt-beta">Height step β</label>
+          <input type="number" id="opt-beta" value="0.2" step="0.1" min="0.0" />
+        </div>
+        <div>
+          <label for="opt-window">Window ±W</label>
+          <input type="number" id="opt-window" value="3" step="1" min="1" />
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; padding-bottom:8px;">
+          <input type="checkbox" id="opt-ortho" checked />
+          <label for="opt-ortho" style="margin:0;">Auto typo normalization</label>
+        </div>
+      </div>
+    </details>
+
+    <div style="margin-top: 16px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+      <button class="btn-primary" id="run-btn" onclick="runEvaluation()">Compute SASA Score</button>
+      <button class="btn-secondary hidden" id="dl-json-btn" onclick="downloadJson()">Download JSON</button>
+      <button class="btn-secondary hidden" id="dl-csv-btn" onclick="downloadBatchCsv()">Download Scored CSV</button>
+      <span id="status-msg" class="status-msg"></span>
+    </div>
+  </div>
+
+  <!-- SINGLE PAIR RESULTS -->
+  <div id="results-card" class="card hidden">
+    <h2 style="margin-top:0; font-size:1.2rem;">Structural Correspondence Summary</h2>
+    <div class="metrics-grid">
+      <div class="metric-box primary">
+        <div class="metric-label">SASA Score [0, 1]</div>
+        <div class="metric-val" id="m-sasa">—</div>
+        <div class="gauge"><span id="m-sasa-bar" style="width:0%"></span></div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Alignment Rate</div>
+        <div class="metric-val" id="m-align">—</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Label Match Rate</div>
+        <div class="metric-val" id="m-label">—</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Dependency Match</div>
+        <div class="metric-val" id="m-dep">—</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Surface Edit Sim.</div>
+        <div class="metric-val" id="m-edit">—</div>
+      </div>
+      <div class="metric-box">
+        <div class="metric-label">Flat Dep. F1</div>
+        <div class="metric-val" id="m-flat">—</div>
+      </div>
+    </div>
+
+    <div class="grid-2" style="margin-top: 18px;">
+      <div>
+        <h3 style="font-size:1rem; margin:0 0 8px;">Target Dependencies &amp; Alignment Status</h3>
+        <div style="overflow-x:auto;">
+          <table id="dep-table">
+            <thead>
+              <tr><th>Target Arc</th><th>Aligned Learner Arc</th><th>Status</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+      <div>
+        <h3 style="font-size:1rem; margin:0 0 8px;">Head-Centered Hyperedges &amp; Weights w(h)</h3>
+        <div style="overflow-x:auto;">
+          <table id="hyperedge-table">
+            <thead>
+              <tr><th>Target Hyperedge</th><th>w(h)</th><th>Learner Counterpart</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BATCH CSV RESULTS -->
+  <div id="batch-results-card" class="card hidden">
+    <h2 style="margin-top:0; font-size:1.2rem;">Batch Scoring Results</h2>
+    <div style="overflow-x:auto;">
+      <table id="batch-table">
+        <thead>
+          <tr><th>#</th><th>Learner Sentence</th><th>Target Sentence</th><th>SASA</th><th>Alignment Rate</th><th>Label Match Rate</th><th>Edit Sim.</th></tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Open-Source Companion Tool for <em>Structure-Aware Syntactic Accuracy (SASA)</em> · Universal Dependencies Hypergraph Toolkit
+</footer>
+
+<script>
+const PRESETS = [
+  { learner: "She askes to him a question.", target: "She asks him a question." },
+  { learner: "Sometimes there advantages but there some disadvantages too.", target: "Sometimes there are advantages but there are some disadvantages too." },
+  { learner: "That's a small square where there is a fountain very big.", target: "That's a small square where there is a very big fountain." },
+  { learner: "When appeared the first car, it was already a great success.", target: "When the first car appeared, it was already a great success." }
+];
+
+const UDPIPE_MODELS = {
+  en: "english-ewt-ud-2.12-230717", de: "german-gsd-ud-2.12-230717",
+  fr: "french-gsd-ud-2.12-230717", es: "spanish-gsd-ud-2.12-230717",
+  it: "italian-isdt-ud-2.12-230717", pt: "portuguese-bosque-ud-2.12-230717",
+  ru: "russian-syntagrus-ud-2.12-230717", zh: "chinese-gsdsimp-ud-2.12-230717",
+  ja: "japanese-gsd-ud-2.12-230717", ko: "korean-kaist-ud-2.12-230717",
+  tr: "turkish-imst-ud-2.12-230717"
+};
+
+let activeTab = "raw";
+let lastResult = null;
+let lastBatchRows = [];
+
+function switchTab(tab, btn) {
+  activeTab = tab;
+  document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+  btn.classList.add("active");
+  ["raw", "conllu", "batch"].forEach(t => {
+    document.getElementById("tab-" + t).classList.toggle("hidden", t !== tab);
+  });
+}
+
+function loadPreset() {
+  const idx = parseInt(document.getElementById("preset-select").value, 10);
+  document.getElementById("raw-learner").value = PRESETS[idx].learner;
+  document.getElementById("raw-target").value = PRESETS[idx].target;
+}
+
+function getOptions() {
+  return {
+    lang: document.getElementById("opt-lang").value,
+    theta: parseFloat(document.getElementById("opt-theta").value) || 2.5,
+    delta: parseFloat(document.getElementById("opt-delta").value) || 1.5,
+    beta: parseFloat(document.getElementById("opt-beta").value) || 0.2,
+    window: parseInt(document.getElementById("opt-window").value, 10) || 3,
+    auto_orthographic: document.getElementById("opt-ortho").checked
+  };
+}
+
+// --- In-browser fallback SASA implementation (exact match to Python sasa_tool/core.py) ---
+function charSim(a, b) {
+  if (a === b) return 1.0;
+  const m = a.length, n = b.length;
+  const dp = Array.from({length: m + 1}, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+    }
+  }
+  return (2.0 * dp[m][n]) / (m + n);
+}
+
+function parseConlluJS(text) {
+  const out = [];
+  let offset = 0, block = [];
+  const lines = text.split(/\r?\n/).concat([""]);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) {
+      if (block.length) {
+        for (const t of block) {
+          out.push({
+            id: t.id + offset, form: t.form, upos: t.upos,
+            head: t.head === 0 ? 0 : t.head + offset, deprel: t.deprel
+          });
+        }
+        offset += block.length;
+        block = [];
+      }
+    } else if (!line.startsWith("#")) {
+      const f = line.split("\t");
+      if (f.length >= 8 && /^\d+$/.test(f[0])) {
+        block.push({ id: parseInt(f[0], 10), form: f[1], upos: f[3], head: parseInt(f[6], 10), deprel: f[7] });
+      }
+    }
+  }
+  return out;
+}
+
+async function udpipeBrowserParse(sentence, lang) {
+  const model = UDPIPE_MODELS[lang] || lang;
+  const body = new URLSearchParams({ data: sentence.trim(), model, tokenizer: "", tagger: "", parser: "" });
+  const resp = await fetch("https://lindat.mff.cuni.cz/services/udpipe/api/process", { method: "POST", body });
+  if (!resp.ok) throw new Error("UDPipe API HTTP " + resp.status);
+  const data = await resp.json();
+  return { tokens: parseConlluJS(data.result || ""), backend: "udpipe-2 (" + model + ")" };
+}
+
+function computeDetailedJS(lToks, tToks, opts) {
+  const filter = arr => arr.filter(t => t.upos !== "PUNCT" && t.deprel !== "punct");
+  const srcForms = lToks.map(t => t.form);
+  const tgtForms = tToks.map(t => t.form);
+  const normSrc = srcForms.slice();
+
+  if (opts.auto_orthographic) {
+    const tgtLower = new Set(tgtForms.map(w => w.toLowerCase()));
+    const srcLower = new Set(srcForms.map(w => w.toLowerCase()));
+    const usedT = new Set();
+    const openPos = new Set(["VERB", "NOUN", "ADJ", "ADV", "AUX"]);
+    for (let i = 0; i < lToks.length; i++) {
+      const wl = lToks[i].form.toLowerCase();
+      if (wl.length < 4 || !/^[a-z]+$/i.test(wl) || tgtLower.has(wl)) continue;
+      let bestJ = -1, bestR = 0;
+      for (let j = Math.max(0, i - opts.window); j < Math.min(tToks.length, i + opts.window + 1); j++) {
+        if (usedT.has(j)) continue;
+        const tl = tToks[j].form.toLowerCase();
+        if (!/^[a-z]+$/i.test(tl) || srcLower.has(tl)) continue;
+        const posOk = lToks[i].upos === tToks[j].upos || (openPos.has(lToks[i].upos) && openPos.has(tToks[j].upos));
+        const r = charSim(wl, tl);
+        if (posOk && r >= 0.80 && r > bestR) { bestJ = j; bestR = r; }
+      }
+      if (bestJ >= 0) { normSrc[i] = tgtForms[bestJ]; usedT.add(bestJ); }
+    }
+  }
+
+  const alignMap = {};
+  const usedS = new Set(), usedT = new Set();
+  for (const cs of [true, false]) {
+    for (let i = 0; i < normSrc.length; i++) {
+      if (usedS.has(i)) continue;
+      const left = cs ? normSrc[i] : normSrc[i].toLowerCase();
+      for (let j = Math.max(0, i - opts.window); j < Math.min(tgtForms.length, i + opts.window + 1); j++) {
+        if (usedT.has(j)) continue;
+        const right = cs ? tgtForms[j] : tgtForms[j].toLowerCase();
+        if (left === right) {
+          alignMap[lToks[i].id] = tToks[j].id;
+          usedS.add(i); usedT.add(j);
+          break;
+        }
+      }
+    }
+  }
+  const invMap = {};
+  Object.entries(alignMap).forEach(([k, v]) => { invMap[v] = parseInt(k, 10); });
+
+  const buildGraph = toks => {
+    const kept = filter(toks);
+    const nodes = {}, edges = {};
+    kept.forEach(t => { nodes[t.id] = t; edges[t.id] = []; });
+    kept.forEach(t => { if (edges[t.head]) edges[t.head].push(t); });
+    const weights = {}, visiting = new Set();
+    const h = id => {
+      if (weights[id] !== undefined) return weights[id];
+      if (visiting.has(id)) return 1.0;
+      visiting.add(id);
+      const ch = edges[id] || [];
+      const val = ch.length === 0 ? 1.0 : Math.max(...ch.map(c => h(c.id))) + opts.beta;
+      visiting.delete(id);
+      weights[id] = val;
+      return val;
+    };
+    Object.keys(nodes).forEach(id => h(parseInt(id, 10)));
+    return { nodes, edges, weights, kept };
+  };
+
+  const gS = buildGraph(lToks), gT = buildGraph(tToks);
+  const kernel = (A, B, map) => {
+    let tot = 0;
+    for (const hidSStr of Object.keys(A.nodes)) {
+      const hidS = parseInt(hidSStr, 10);
+      const hidT = map[hidS];
+      if (!hidT || !B.nodes[hidT]) continue;
+      const hS = A.nodes[hidS], hT = B.nodes[hidT];
+      const simH = hS.deprel === hT.deprel ? opts.theta : 1.0;
+      const depsT = {};
+      B.edges[hidT].forEach(d => { depsT[d.id] = d; });
+      let depSum = 0;
+      for (const dS of A.edges[hidS]) {
+        const dtId = map[dS.id];
+        const dT = dtId ? depsT[dtId] : null;
+        if (!dT) continue;
+        const q = dS.deprel === dT.deprel ? opts.theta : 1.0;
+        const sameSide = (dS.id < hidS && dT.id < hidT) || (dS.id > hidS && dT.id > hidT);
+        depSum += q * (sameSide ? opts.delta : 1.0);
+      }
+      tot += simH * (1.0 + depSum) * A.weights[hidS] * B.weights[hidT];
+    }
+    return tot;
+  };
+
+  const idS = {}, idT = {};
+  Object.keys(gS.nodes).forEach(k => { idS[k] = parseInt(k, 10); });
+  Object.keys(gT.nodes).forEach(k => { idT[k] = parseInt(k, 10); });
+  const kST = kernel(gS, gT, alignMap), kSS = kernel(gS, gS, idS), kTT = kernel(gT, gT, idT);
+  const sasa = (kSS * kTT) > 0 ? Math.min(1, Math.max(0, kST / Math.sqrt(kSS * kTT))) : 0;
+
+  // Edit similarity
+  const sArr = gS.kept.map(t => t.form.toLowerCase()), tArr = gT.kept.map(t => t.form.toLowerCase());
+  const dp = Array.from({length: sArr.length + 1}, (_, i) => i === 0 ? Array.from({length: tArr.length + 1}, (__, j) => j) : new Array(tArr.length + 1).fill(0));
+  for (let i = 1; i <= sArr.length; i++) {
+    dp[i][0] = i;
+    for (let j = 1; j <= tArr.length; j++) {
+      dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + (sArr[i-1] === tArr[j-1] ? 0 : 1));
+    }
+  }
+  const editSim = Math.max(sArr.length, tArr.length) ? 1 - dp[sArr.length][tArr.length] / Math.max(sArr.length, tArr.length) : 1;
+
+  let matchedFlat = 0;
+  for (const tokS of gS.kept) {
+    const tid = alignMap[tokS.id];
+    const tokT = tid ? gT.nodes[tid] : null;
+    if (tokT && tokS.deprel === tokT.deprel && ((tokS.head === 0 && tokT.head === 0) || alignMap[tokS.head] === tokT.head)) matchedFlat++;
+  }
+  const flatF1 = (gS.kept.length + gT.kept.length) ? (2 * matchedFlat) / (gS.kept.length + gT.kept.length) : 0;
+
+  let tDeps = 0, aDeps = 0, lMatches = 0, dMatches = 0;
+  const depRows = [];
+  for (const tokT of gT.kept) {
+    if (tokT.deprel === "root") continue;
+    tDeps++;
+    const sid = invMap[tokT.id];
+    const tokS = sid ? gS.nodes[sid] : null;
+    const sHOk = tokS && (tokS.head === 0 || alignMap[tokS.head] !== undefined);
+    const tHOk = tokT.head === 0 || invMap[tokT.head] !== undefined;
+    const isAl = Boolean(tokS && sHOk && tHOk);
+    const lblOk = Boolean(isAl && tokS.deprel === tokT.deprel);
+    const hdOk = Boolean(isAl && ((tokS.head === 0 && tokT.head === 0) || alignMap[tokS.head] === tokT.head));
+    if (isAl) { aDeps++; if (lblOk) lMatches++; if (lblOk && hdOk) dMatches++; }
+    depRows.push({
+      target_id: tokT.id, target_form: tokT.form, target_deprel: tokT.deprel, target_head: tokT.head,
+      learner_id: sid || null, learner_form: tokS ? tokS.form : null, learner_deprel: tokS ? tokS.deprel : null,
+      learner_head: tokS ? tokS.head : null, aligned: isAl, label_match: lblOk, head_match: hdOk
+    });
+  }
+
+  const hyperRows = gT.kept.map(hT => {
+    const sid = invMap[hT.id];
+    const hS = sid ? gS.nodes[sid] : null;
+    return {
+      target_head: hT.form + "_" + hT.deprel,
+      target_weight: Number(gT.weights[hT.id].toFixed(4)),
+      target_dependents: gT.edges[hT.id].length ? gT.edges[hT.id].map(d => d.form + "_" + d.deprel) : ["NULL"],
+      learner_head: hS ? hS.form + "_" + hS.deprel : null,
+      learner_weight: hS ? Number(gS.weights[sid].toFixed(4)) : null,
+      learner_dependents: hS ? (gS.edges[sid].length ? gS.edges[sid].map(d => d.form + "_" + d.deprel) : ["NULL"]) : null
+    };
+  });
+
+  return {
+    sasa: Number(sasa.toFixed(6)),
+    alignment_rate: tDeps ? Number((aDeps / tDeps).toFixed(6)) : null,
+    label_match_rate: aDeps ? Number((lMatches / aDeps).toFixed(6)) : null,
+    dependency_match_rate: aDeps ? Number((dMatches / aDeps).toFixed(6)) : null,
+    edit_similarity: Number(editSim.toFixed(6)),
+    flat_dependency_f1: Number(flatF1.toFixed(6)),
+    dependencies: depRows,
+    hyperedges: hyperRows
+  };
+}
+
+async function scorePairUnified(payload) {
+  // Try local Python server first if served over http(s) on same origin
+  if (location.protocol.startsWith("http")) {
+    try {
+      const resp = await fetch("/api/score", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        if (data.ok) return data.result;
+      }
+    } catch (_) { /* fall through to browser engine */ }
+  }
+  // Browser engine fallback (GitHub Pages / standalone HTML)
+  if (payload.mode === "conllu") {
+    const lToks = parseConlluJS(payload.learner_conllu);
+    const tToks = parseConlluJS(payload.target_conllu);
+    const res = computeDetailedJS(lToks, tToks, payload);
+    res.parser_backend = "browser CoNLL-U";
+    return res;
+  }
+  const [lp, tp] = await Promise.all([
+    udpipeBrowserParse(payload.learner, payload.lang),
+    udpipeBrowserParse(payload.target, payload.lang)
+  ]);
+  const res = computeDetailedJS(lp.tokens, tp.tokens, payload);
+  res.parser_backend = lp.backend;
+  return res;
+}
+
+const fmtPct = v => v === null || v === undefined ? "—" : (v * 100).toFixed(1) + "%";
+const fmtDec = v => v === null || v === undefined ? "—" : Number(v).toFixed(3);
+
+function renderSingleResult(res) {
+  lastResult = res;
+  document.getElementById("results-card").classList.remove("hidden");
+  document.getElementById("batch-results-card").classList.add("hidden");
+  document.getElementById("dl-json-btn").classList.remove("hidden");
+  document.getElementById("dl-csv-btn").classList.add("hidden");
+
+  document.getElementById("m-sasa").textContent = fmtDec(res.sasa);
+  document.getElementById("m-sasa-bar").style.width = Math.round((res.sasa || 0) * 100) + "%";
+  document.getElementById("m-align").textContent = fmtPct(res.alignment_rate);
+  document.getElementById("m-label").textContent = fmtPct(res.label_match_rate);
+  document.getElementById("m-dep").textContent = fmtPct(res.dependency_match_rate);
+  document.getElementById("m-edit").textContent = fmtDec(res.edit_similarity);
+  document.getElementById("m-flat").textContent = fmtDec(res.flat_dependency_f1);
+
+  const depBody = document.querySelector("#dep-table tbody");
+  depBody.innerHTML = "";
+  (res.dependencies || []).forEach(d => {
+    const tr = document.createElement("tr");
+    const tArc = `<span class="code-pill">${d.target_form}</span> —<b>${d.target_deprel}</b>→ #${d.target_head}`;
+    const lArc = d.learner_form ? `<span class="code-pill">${d.learner_form}</span> —<b>${d.learner_deprel}</b>→ #${d.learner_head}` : "<em>unaligned</em>";
+    let badge = `<span class="badge badge-miss">Unaligned</span>`;
+    if (d.aligned && d.label_match && d.head_match) badge = `<span class="badge badge-ok">Exact Match</span>`;
+    else if (d.aligned && d.label_match) badge = `<span class="badge badge-warn">Head Shift</span>`;
+    else if (d.aligned) badge = `<span class="badge badge-warn">Label Mismatch</span>`;
+    tr.innerHTML = `<td>${tArc}</td><td>${lArc}</td><td>${badge}</td>`;
+    depBody.appendChild(tr);
+  });
+
+  const hypBody = document.querySelector("#hyperedge-table tbody");
+  hypBody.innerHTML = "";
+  (res.hyperedges || []).forEach(h => {
+    const tr = document.createElement("tr");
+    const tStr = `⟨⟨${h.target_dependents.join(", ")}⟩, <b>${h.target_head}</b>⟩`;
+    const lStr = h.learner_head ? `⟨⟨${h.learner_dependents.join(", ")}⟩, <b>${h.learner_head}</b>⟩` : `<span class="badge badge-miss">Unaligned Head</span>`;
+    tr.innerHTML = `<td class="mono" style="font-size:0.8rem;">${tStr}</td><td><b>${h.target_weight.toFixed(2)}</b></td><td class="mono" style="font-size:0.8rem;">${lStr}</td>`;
+    hypBody.appendChild(tr);
+  });
+}
+
+function parseSimpleCsv(text) {
+  const rows = [];
+  for (const raw of text.trim().split(/\r?\n/)) {
+    if (!raw.trim()) continue;
+    const cols = [];
+    let cur = "", inQ = false;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '"') { inQ = !inQ; }
+      else if (ch === ',' && !inQ) { cols.push(cur.trim()); cur = ""; }
+      else { cur += ch; }
+    }
+    cols.push(cur.trim());
+    rows.push(cols);
+  }
+  return rows;
+}
+
+function loadCsvFile(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => { document.getElementById("batch-csv").value = e.target.result; };
+  reader.readAsText(file);
+}
+
+async function runEvaluation() {
+  const btn = document.getElementById("run-btn");
+  const status = document.getElementById("status-msg");
+  btn.disabled = true;
+  status.className = "status-msg";
+  status.textContent = "Computing Universal Dependencies & hypergraph correspondence...";
+  const opts = getOptions();
+
+  try {
+    if (activeTab === "raw") {
+      const res = await scorePairUnified({
+        ...opts, mode: "raw",
+        learner: document.getElementById("raw-learner").value,
+        target: document.getElementById("raw-target").value
+      });
+      renderSingleResult(res);
+      status.textContent = "Completed via " + (res.parser_backend || "UD parser") + ".";
+    } else if (activeTab === "conllu") {
+      const res = await scorePairUnified({
+        ...opts, mode: "conllu", auto_orthographic: false,
+        learner_conllu: document.getElementById("conllu-learner").value,
+        target_conllu: document.getElementById("conllu-target").value
+      });
+      renderSingleResult(res);
+      status.textContent = "Completed from pre-annotated CoNLL-U.";
+    } else {
+      const rows = parseSimpleCsv(document.getElementById("batch-csv").value);
+      if (rows.length < 2) throw new Error("Provide header row (learner,target) plus at least one sentence pair.");
+      const hdr = rows[0].map(h => h.toLowerCase());
+      const lIdx = hdr.indexOf("learner"), tIdx = hdr.indexOf("target");
+      if (lIdx < 0 || tIdx < 0) throw new Error("CSV header must contain 'learner' and 'target' columns.");
+      lastBatchRows = [];
+      const tbody = document.querySelector("#batch-table tbody");
+      tbody.innerHTML = "";
+      for (let r = 1; r < rows.length; r++) {
+        status.textContent = `Scoring pair ${r} of ${rows.length - 1}...`;
+        const learner = rows[r][lIdx] || "", target = rows[r][tIdx] || "";
+        const res = await scorePairUnified({ ...opts, mode: "raw", learner, target });
+        lastBatchRows.push({ learner, target, ...res });
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td>${r}</td><td>${learner}</td><td>${target}</td><td><b>${fmtDec(res.sasa)}</b></td><td>${fmtPct(res.alignment_rate)}</td><td>${fmtPct(res.label_match_rate)}</td><td>${fmtDec(res.edit_similarity)}</td>`;
+        tbody.appendChild(tr);
+      }
+      document.getElementById("results-card").classList.add("hidden");
+      document.getElementById("batch-results-card").classList.remove("hidden");
+      document.getElementById("dl-json-btn").classList.add("hidden");
+      document.getElementById("dl-csv-btn").classList.remove("hidden");
+      status.textContent = `Scored ${lastBatchRows.length} sentence pairs.`;
+    }
+  } catch (err) {
+    status.className = "status-msg err";
+    status.textContent = "Error: " + err.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function downloadJson() {
+  if (!lastResult) return;
+  const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "sasa_result.json";
+  a.click();
+}
+
+function downloadBatchCsv() {
+  if (!lastBatchRows.length) return;
+  const lines = ["learner,target,sasa,alignment_rate,label_match_rate,dependency_match_rate,edit_similarity,flat_dependency_f1"];
+  for (const r of lastBatchRows) {
+    const esc = s => '"' + String(s).replace(/"/g, '""') + '"';
+    lines.push([esc(r.learner), esc(r.target), r.sasa, r.alignment_rate ?? "", r.label_match_rate ?? "", r.dependency_match_rate ?? "", r.edit_similarity, r.flat_dependency_f1].join(","));
+  }
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "sasa_scored_batch.csv";
+  a.click();
+}
+</script>
+</body>
+</html>
