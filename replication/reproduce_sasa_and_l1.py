@@ -163,11 +163,45 @@ def main() -> None:
     df = pd.DataFrame(rows)
     df.to_csv(args.out_dir / "ud23_sentence_metrics_LOCAL.csv", index=False)
 
-    md_df = pd.DataFrame(metadata.values())
-    md_df["learner_text"] = md_df["learner_id"].map(learner_texts)
-    md_df.to_csv(args.out_dir / "learner_scripts_LOCAL.csv", index=False)
+    # Export L1 descriptive summary matching results/ud23_sasa_descriptives.csv and results/sample_by_l1.csv
+    desc_rows = []
+    sample_rows = []
+    for l1, g in df.groupby("L1", sort=True):
+        l_clc = g.groupby("learner_id")["CLC"].first()
+        sample_rows.append({"L1": l1, "learners": int(len(l_clc)), "sentences": int(len(g))})
+        desc_rows.append({
+            "L1": l1,
+            "learners": int(len(l_clc)),
+            "sentences": int(len(g)),
+            "mean_CLC": float(l_clc.mean()),
+            "sd_CLC": float(l_clc.std(ddof=1)),
+            "mean_SASA": float(g["SASA"].mean()),
+            "median_SASA": float(g["SASA"].median()),
+            "sd_SASA": float(g["SASA"].std(ddof=1)),
+            "min_SASA": float(g["SASA"].min()),
+            "max_SASA": float(g["SASA"].max()),
+            "mean_edit_sim": float(g["edit_sim"].mean()),
+            "mean_flat_dep_f1": float(g["flat_dep_f1"].mean()),
+        })
+    all_clc = df.groupby("learner_id")["CLC"].first()
+    desc_rows.append({
+        "L1": "Total",
+        "learners": int(len(all_clc)),
+        "sentences": int(len(df)),
+        "mean_CLC": float(all_clc.mean()),
+        "sd_CLC": float(all_clc.std(ddof=1)),
+        "mean_SASA": float(df["SASA"].mean()),
+        "median_SASA": float(df["SASA"].median()),
+        "sd_SASA": float(df["SASA"].std(ddof=1)),
+        "min_SASA": float(df["SASA"].min()),
+        "max_SASA": float(df["SASA"].max()),
+        "mean_edit_sim": float(df["edit_sim"].mean()),
+        "mean_flat_dep_f1": float(df["flat_dep_f1"].mean()),
+    })
+    pd.DataFrame(sample_rows).to_csv(args.out_dir / "sample_by_l1.csv", index=False)
+    pd.DataFrame(desc_rows).to_csv(args.out_dir / "ud23_sasa_descriptives.csv", index=False)
 
-    clc_mean = float(df.groupby("learner_id").CLC.first().mean())
+    clc_mean = float(all_clc.mean())
     df["clc"] = df["CLC"] - clc_mean
     f0 = smf.mixedlm("SASA ~ clc", df, groups=df.learner_id).fit(reml=False, method="powell")
     f1 = smf.mixedlm("SASA ~ clc + C(L1)", df, groups=df.learner_id).fit(reml=False, method="powell")

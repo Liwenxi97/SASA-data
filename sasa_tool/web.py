@@ -8,23 +8,22 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from .core import SASAConfig
 from .parser import UDParser, score_conllu_pair, score_sentence_pair
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
-_PARSER_CACHE: dict[tuple[str, str], UDParser] = {}
+_PARSER: UDParser | None = None
 
 
-def _get_parser(lang: str, backend: str) -> UDParser:
-    key = (lang, backend)
-    if key not in _PARSER_CACHE:
-        _PARSER_CACHE[key] = UDParser(lang=lang, backend=backend)
-    return _PARSER_CACHE[key]
+def _get_parser() -> UDParser:
+    global _PARSER
+    if _PARSER is None:
+        _PARSER = UDParser(backend="auto")
+    return _PARSER
 
 
 class SASARequestHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
-        return  # keep console clean
+        return
 
     def _send_json(self, status: int, payload: dict) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -44,7 +43,7 @@ class SASARequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(html_bytes)
             return
         if self.path == "/api/health":
-            self._send_json(HTTPStatus.OK, {"status": "ok", "mode": "python-server"})
+            self._send_json(HTTPStatus.OK, {"status": "ok"})
             return
         self.send_error(HTTPStatus.NOT_FOUND, "Not Found")
 
@@ -56,32 +55,16 @@ class SASARequestHandler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             mode = data.get("mode", "raw")
-            cfg = SASAConfig(
-                theta=float(data.get("theta", 2.5)),
-                delta=float(data.get("delta", 1.5)),
-                beta=float(data.get("beta", 0.2)),
-                window=int(data.get("window", 3)),
-                alignment=str(data.get("alignment", "window")),
-                exclude_punct=bool(data.get("exclude_punct", True)),
-                auto_orthographic=bool(data.get("auto_orthographic", mode == "raw")),
-            )
             if mode == "conllu":
                 res = score_conllu_pair(
                     str(data.get("learner_conllu", "")),
                     str(data.get("target_conllu", "")),
-                    config=cfg,
                 )
             else:
-                lang = str(data.get("lang", "en"))
-                backend = str(data.get("backend", "auto"))
-                parser = _get_parser(lang, backend)
                 res = score_sentence_pair(
                     str(data.get("learner", "")),
                     str(data.get("target", "")),
-                    lang=lang,
-                    backend=backend,
-                    parser=parser,
-                    config=cfg,
+                    parser=_get_parser(),
                 )
             self._send_json(HTTPStatus.OK, {"ok": True, "result": res})
         except Exception as exc:

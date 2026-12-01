@@ -332,7 +332,7 @@ def detailed_sasa_analysis(
     spelling_map: Mapping[str, str] | None = None,
     config: SASAConfig = SASAConfig(),
 ) -> dict:
-    """Compute SASA plus full hyperedge, alignment, and label-level diagnostics for UI/CLI inspection."""
+    """Compute SASA score and head-centered hyperedge representations for UI/CLI inspection."""
     nodes_s, edges_s = build_hypergraph(learner_tokens, exclude_punct=config.exclude_punct)
     nodes_t, edges_t = build_hypergraph(target_tokens, exclude_punct=config.exclude_punct)
     weights_s = compute_hierarchical_weights(nodes_s, edges_s, beta=config.beta)
@@ -341,53 +341,11 @@ def detailed_sasa_analysis(
     inv_map = {tid: sid for sid, tid in align_map.items()}
 
     sasa_val = compute_sasa(learner_tokens, target_tokens, spelling_map=spelling_map, config=config)
-    edit_sim = token_levenshtein_similarity(
-        learner_tokens, target_tokens, spelling_map=spelling_map,
-        exclude_punct=config.exclude_punct, window=config.window,
-    )
-    flat_f1 = flat_dependency_f1(learner_tokens, target_tokens, spelling_map=spelling_map, config=config)
-    comp = syntactic_complexity_features(learner_tokens, exclude_punct=config.exclude_punct)
 
-    # Dependency-level alignment & label/head match rates
-    target_deps, aligned_deps, label_matches, dep_matches = 0, 0, 0, 0
-    dep_rows = []
-    for tid, tok_t in nodes_t.items():
-        if tok_t.deprel == "root":
-            continue
-        target_deps += 1
-        sid = inv_map.get(tid)
-        tok_s = nodes_s.get(sid) if sid is not None else None
-        s_head_ok = tok_s is not None and (tok_s.head == 0 or tok_s.head in align_map)
-        t_head_ok = tok_t.head == 0 or tok_t.head in inv_map
-        is_aligned = bool(tok_s is not None and s_head_ok and t_head_ok)
-        lbl_ok = bool(is_aligned and tok_s.deprel == tok_t.deprel)
-        head_ok = bool(
-            is_aligned and (
-                (tok_s.head == 0 and tok_t.head == 0)
-                or align_map.get(tok_s.head, -1) == tok_t.head
-            )
-        )
-        if is_aligned:
-            aligned_deps += 1
-            if lbl_ok:
-                label_matches += 1
-            if lbl_ok and head_ok:
-                dep_matches += 1
-        dep_rows.append({
-            "target_id": tid,
-            "target_form": tok_t.form,
-            "target_deprel": tok_t.deprel,
-            "target_head": tok_t.head,
-            "learner_id": sid,
-            "learner_form": tok_s.form if tok_s else None,
-            "learner_deprel": tok_s.deprel if tok_s else None,
-            "learner_head": tok_s.head if tok_s else None,
-            "aligned": is_aligned,
-            "label_match": lbl_ok,
-            "head_match": head_ok,
-        })
+    # Illustrative tree-height weights using beta = 1 (matching Figure 4 in the paper)
+    example_weights_s = compute_hierarchical_weights(nodes_s, edges_s, beta=1.0)
+    example_weights_t = compute_hierarchical_weights(nodes_t, edges_t, beta=1.0)
 
-    # Hyperedge-by-hyperedge breakdown
     hyperedge_rows = []
     for hid_t, h_t in nodes_t.items():
         sid = inv_map.get(hid_t)
@@ -396,39 +354,38 @@ def detailed_sasa_analysis(
         s_deps = ([f"{d.form}_{d.deprel}" for d in edges_s[sid]] or ["NULL"]) if sid in edges_s else None
         hyperedge_rows.append({
             "target_head": f"{h_t.form}_{h_t.deprel}",
-            "target_weight": round(weights_t[hid_t], 4),
             "target_dependents": t_deps,
+            "target_example_weight": int(round(example_weights_t[hid_t])),
             "learner_head": f"{h_s.form}_{h_s.deprel}" if h_s else None,
-            "learner_weight": round(weights_s[sid], 4) if sid in weights_s else None,
             "learner_dependents": s_deps,
-            "head_aligned": h_s is not None,
-            "head_label_match": bool(h_s is not None and h_s.deprel == h_t.deprel),
+            "learner_example_weight": int(round(example_weights_s[sid])) if sid in example_weights_s else None,
+        })
+
+    # Include any unaligned learner-only hyperedges so both hypergraphs are shown completely
+    aligned_sids = set(inv_map.values())
+    learner_only_hyperedges = []
+    for hid_s, h_s in nodes_s.items():
+        if hid_s in aligned_sids:
+            continue
+        s_deps = [f"{d.form}_{d.deprel}" for d in edges_s[hid_s]] or ["NULL"]
+        learner_only_hyperedges.append({
+            "learner_head": f"{h_s.form}_{h_s.deprel}",
+            "learner_dependents": s_deps,
+            "learner_example_weight": int(round(example_weights_s[hid_s])),
         })
 
     return {
         "sasa": round(sasa_val, 6),
-        "alignment_rate": round(aligned_deps / target_deps, 6) if target_deps else None,
-        "label_match_rate": round(label_matches / aligned_deps, 6) if aligned_deps else None,
-        "dependency_match_rate": round(dep_matches / aligned_deps, 6) if aligned_deps else None,
-        "edit_similarity": round(edit_sim, 6),
-        "flat_dependency_f1": round(flat_f1, 6),
-        "learner_mdd": round(comp["mdd"], 4),
-        "learner_tree_depth": round(comp["tree_depth"], 4),
-        "counts": {
-            "learner_tokens": len(nodes_s),
-            "target_tokens": len(nodes_t),
-            "aligned_tokens": len(set(align_map.keys()) & set(nodes_s.keys())),
-            "target_dependencies": target_deps,
-            "aligned_dependencies": aligned_deps,
-            "label_matches": label_matches,
-            "dependency_matches": dep_matches,
-        },
-        "config": asdict(config),
-        "learner_parse": [asdict(t) for t in learner_tokens],
-        "target_parse": [asdict(t) for t in target_tokens],
-        "token_alignments": [{"learner_id": k, "target_id": v} for k, v in sorted(align_map.items())],
-        "dependencies": dep_rows,
+        "learner_ud": [
+            {"id": t.id, "form": t.form, "upos": t.upos, "head": t.head, "deprel": t.deprel}
+            for t in learner_tokens
+        ],
+        "target_ud": [
+            {"id": t.id, "form": t.form, "upos": t.upos, "head": t.head, "deprel": t.deprel}
+            for t in target_tokens
+        ],
         "hyperedges": hyperedge_rows,
+        "unaligned_learner_hyperedges": learner_only_hyperedges,
     }
 
 

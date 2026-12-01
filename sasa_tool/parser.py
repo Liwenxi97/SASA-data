@@ -1,4 +1,4 @@
-"""Automatic Universal Dependencies parsing backends (Stanza + official UDPipe 2 API + CoNLL-U)."""
+"""Automatic Universal Dependencies parsing for learner English (Stanza + official UDPipe 2 English model + CoNLL-U)."""
 from __future__ import annotations
 
 import json
@@ -10,27 +10,13 @@ from typing import Mapping
 from .core import SASAConfig, Token, detailed_sasa_analysis, parse_conllu_tokens
 
 UDPIPE_ENDPOINT = "https://lindat.mff.cuni.cz/services/udpipe/api/process"
-
-UDPIPE_DEFAULT_MODELS: dict[str, str] = {
-    "en": "english-ewt-ud-2.12-230717",
-    "de": "german-gsd-ud-2.12-230717",
-    "fr": "french-gsd-ud-2.12-230717",
-    "es": "spanish-gsd-ud-2.12-230717",
-    "it": "italian-isdt-ud-2.12-230717",
-    "pt": "portuguese-bosque-ud-2.12-230717",
-    "ru": "russian-syntagrus-ud-2.12-230717",
-    "zh": "chinese-gsdsimp-ud-2.12-230717",
-    "ja": "japanese-gsd-ud-2.12-230717",
-    "ko": "korean-kaist-ud-2.12-230717",
-    "tr": "turkish-imst-ud-2.12-230717",
-}
+ENGLISH_UDPIPE_MODEL = "english-ewt-ud-2.12-230717"
 
 
 class UDParser:
-    """Automatic Universal Dependencies parser supporting local Stanza and official UDPipe 2 API."""
+    """Automatic Universal Dependencies parser for learner English."""
 
-    def __init__(self, lang: str = "en", backend: str = "auto", timeout: float = 20.0) -> None:
-        self.lang = lang
+    def __init__(self, backend: str = "auto", timeout: float = 20.0) -> None:
         self.backend = backend  # "auto", "stanza", or "udpipe"
         self.timeout = timeout
         self._stanza_nlp = None
@@ -44,7 +30,7 @@ class UDParser:
         except ImportError:
             return False
         self._stanza_nlp = stanza.Pipeline(
-            lang=self.lang,
+            lang="en",
             processors="tokenize,pos,lemma,depparse",
             tokenize_no_ssplit=True,
             verbose=False,
@@ -72,14 +58,13 @@ class UDParser:
                         deprel=word.deprel or "dep",
                     )
                 )
-        self.active_backend = f"stanza ({self.lang})"
+        self.active_backend = "stanza (en)"
         return tokens
 
     def _parse_udpipe_api(self, text: str) -> list[Token]:
-        model = UDPIPE_DEFAULT_MODELS.get(self.lang, self.lang)
         payload = urllib.parse.urlencode({
             "data": text.strip(),
-            "model": model,
+            "model": ENGLISH_UDPIPE_MODEL,
             "tokenizer": "",
             "tagger": "",
             "parser": "",
@@ -87,19 +72,18 @@ class UDParser:
         req = urllib.request.Request(
             UDPIPE_ENDPOINT,
             data=payload,
-            headers={"User-Agent": "SASA-Tool/1.0 (Digital Scholarship in the Humanities)"},
+            headers={"User-Agent": "SASA-Tool/1.0 (Learner English)"},
         )
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
         except urllib.error.URLError as exc:
             raise RuntimeError(
-                f"Could not reach official UDPipe 2 API ({exc}). "
-                "Install `stanza` (`pip install stanza`) for offline parsing or pass CoNLL-U inputs."
+                f"Could not reach English UD parser service ({exc}). "
+                "Install `stanza` (`pip install stanza`) for offline English parsing or pass CoNLL-U inputs."
             ) from exc
 
         conllu_text = body.get("result", "")
-        # Renumber continuously if UDPipe splits into multiple sentences
         tokens: list[Token] = []
         offset = 0
         current_block: list[str] = []
@@ -123,7 +107,7 @@ class UDParser:
                     current_block = []
             elif not line.startswith("#"):
                 current_block.append(line)
-        self.active_backend = f"udpipe-2 ({model})"
+        self.active_backend = f"udpipe-2 ({ENGLISH_UDPIPE_MODEL})"
         return tokens
 
     def parse(self, text: str) -> list[Token]:
@@ -144,20 +128,16 @@ def score_sentence_pair(
     learner_sentence: str,
     target_sentence: str,
     *,
-    lang: str = "en",
     backend: str = "auto",
     parser: UDParser | None = None,
     spelling_map: Mapping[str, str] | None = None,
-    config: SASAConfig | None = None,
 ) -> dict:
-    """Automatically parse a raw learner sentence and target counterpart into UD and compute SASA."""
-    if config is None:
-        # Enable heuristic single-word typo normalization by default when no external dictionary is passed
-        config = SASAConfig(auto_orthographic=(spelling_map is None))
-    ud_parser = parser or UDParser(lang=lang, backend=backend)
+    """Automatically parse an English learner sentence and its target counterpart into UD and compute SASA."""
+    cfg = SASAConfig(auto_orthographic=(spelling_map is None))
+    ud_parser = parser or UDParser(backend=backend)
     l_toks = ud_parser.parse(learner_sentence)
     t_toks = ud_parser.parse(target_sentence)
-    result = detailed_sasa_analysis(l_toks, t_toks, spelling_map=spelling_map, config=config)
+    result = detailed_sasa_analysis(l_toks, t_toks, spelling_map=spelling_map, config=cfg)
     result["learner_sentence"] = learner_sentence.strip()
     result["target_sentence"] = target_sentence.strip()
     result["parser_backend"] = ud_parser.active_backend
@@ -169,12 +149,11 @@ def score_conllu_pair(
     target_conllu: str,
     *,
     spelling_map: Mapping[str, str] | None = None,
-    config: SASAConfig = SASAConfig(),
 ) -> dict:
-    """Compute SASA and full structural diagnostics from pre-annotated CoNLL-U blocks."""
+    """Compute SASA and hypergraph representations from pre-annotated CoNLL-U blocks."""
     l_toks = parse_conllu_tokens(learner_conllu.splitlines())
     t_toks = parse_conllu_tokens(target_conllu.splitlines())
-    result = detailed_sasa_analysis(l_toks, t_toks, spelling_map=spelling_map, config=config)
+    result = detailed_sasa_analysis(l_toks, t_toks, spelling_map=spelling_map, config=SASAConfig())
     result["learner_sentence"] = " ".join(t.form for t in l_toks)
     result["target_sentence"] = " ".join(t.form for t in t_toks)
     result["parser_backend"] = "pre-annotated CoNLL-U"

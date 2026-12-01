@@ -9,17 +9,12 @@ description = "Structure-Aware Syntactic Accuracy (SASA): Hypergraph-based synta
 readme = "README.md"
 requires-python = ">=3.9"
 license = {text = "MIT"}
-authors = [
-  {name = "Wenxi Li", email = "liwenxi@pku.edu.cn"},
-  {name = "Zhitao Jiang"},
-  {name = "Yuezhang Zhu"},
-]
 keywords = ["syntactic accuracy", "learner corpus", "Universal Dependencies", "hypergraphs", "digital humanities"]
 dependencies = []
 
 [project.optional-dependencies]
 stanza = ["stanza>=1.6.0"]
-replication = ["numpy", "pandas", "scipy", "statsmodels", "scikit-learn", "torch", "transformers", "matplotlib"]
+replication = ["numpy", "pandas", "scipy", "statsmodels"]
 
 [project.scripts]
 sasa = "sasa_tool.cli:main"

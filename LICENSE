@@ -1,6 +1,6 @@
 MIT License (Software & Analytical Code)
 
-Copyright (c) 2026 Wenxi Li, Zhitao Jiang, Yuezhang Zhu
+Copyright (c) 2026 SASA Project Contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,4 +25,4 @@ Note on Derived Numerical Data & Upstream Corpora:
 Original learner texts and human examination marks from the Cambridge Learner
 Corpus First Certificate in English (CLC FCE) dataset and Universal Dependencies
 Treebank of Learner English (TLE) are NOT redistributed in this repository and
-remain governed by their respective upstream licences (see DATA_SOURCES_AND_TERMS.md).
+remain governed by their respective upstream licences (see README.md).
