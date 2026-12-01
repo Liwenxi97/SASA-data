@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sasa-tool"
+version = "1.0.0"
+description = "Structure-Aware Syntactic Accuracy (SASA): Hypergraph-based syntactic correspondence for learner language"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [
+  {name = "Wenxi Li", email = "liwenxi@pku.edu.cn"},
+  {name = "Zhitao Jiang"},
+  {name = "Yuezhang Zhu"},
+]
+keywords = ["syntactic accuracy", "learner corpus", "Universal Dependencies", "hypergraphs", "digital humanities"]
+dependencies = []
+
+[project.optional-dependencies]
+stanza = ["stanza>=1.6.0"]
+replication = ["numpy", "pandas", "scipy", "statsmodels", "scikit-learn", "torch", "transformers", "matplotlib"]
+
+[project.scripts]
+sasa = "sasa_tool.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sasa_tool*"]
+
+[tool.setuptools.package-data]
+sasa_tool = ["static/*.html"]
